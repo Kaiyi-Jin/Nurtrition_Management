@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2e7d52">
+<title>家庭营养管理</title>
+<style>
+:root{--g:#2e7d52;--gl:#e8f3ec;--bg:#f7f8f7;--card:#fff;--tx:#22302a;--mut:#7a8a81;--warn:#c77700;--bad:#c0392b;--line:#e3e8e5}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--tx);padding-bottom:76px;font-size:15px}
+header{background:var(--g);color:#fff;padding:14px 16px;position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:17px;font-weight:600}
+#syncdot{font-size:12px;opacity:.9}
+main{max-width:680px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin-bottom:10px;color:var(--g)}
+.card h3{font-size:14px;margin:10px 0 6px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:8px 0 6px;font-size:11px;color:var(--mut);cursor:pointer}
+nav button.on{color:var(--g);font-weight:600}
+nav button span{display:block;font-size:20px;line-height:1.3}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 4px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:500;font-size:12px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff;color:var(--tx)}
+textarea{min-height:90px}
+label{font-size:12px;color:var(--mut);display:block;margin:8px 0 3px}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+button.btn{background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:14px;cursor:pointer;margin-top:10px}
+button.btn2{background:var(--gl);color:var(--g);border:0;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;margin-top:8px}
+button.mini{background:none;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12px;color:var(--mut);cursor:pointer}
+.bar{height:8px;background:var(--gl);border-radius:4px;overflow:hidden;margin:3px 0 8px}
+.bar i{display:block;height:100%;background:var(--g);border-radius:4px}
+.bar i.over{background:var(--warn)}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:10px;background:var(--gl);color:var(--g);margin-right:4px}
+.tag.warn{background:#fdf1e0;color:var(--warn)}.tag.bad{background:#fbeaea;color:var(--bad)}
+.mut{color:var(--mut);font-size:12px}
+.big{font-size:20px;font-weight:700}
+details{margin-top:8px}summary{cursor:pointer;font-size:13px;color:var(--g)}
+.flexb{display:flex;justify-content:space-between;align-items:center}
+.seg{display:flex;background:var(--gl);border-radius:8px;overflow:hidden;margin-top:6px}
+.seg button{flex:1;border:0;background:none;padding:8px;font-size:13px;color:var(--g);cursor:pointer}
+.seg button.on{background:var(--g);color:#fff}
+#toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:9px 18px;border-radius:20px;font-size:13px;opacity:0;transition:.3s;pointer-events:none;z-index:99;max-width:90%}
+.del{color:var(--bad);cursor:pointer;font-size:12px}
+svg.chart{width:100%;height:auto;display:block}
+</style>
+</head>
+<body>
+<header><h1>家庭营养管理</h1><span id="syncdot">本地</span></header>
+<main id="main"></main>
+<nav id="nav">
+<button data-p="dash" class="on"><span>📊</span>看板</button>
+<button data-p="inv"><span>🧺</span>库存</button>
+<button data-p="log"><span>📝</span>记录</button>
+<button data-p="stat"><span>📈</span>统计</button>
+<button data-p="set"><span>⚙️</span>设置</button>
+</nav>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ============ 内置食材库：每100g生重 p蛋白 c碳水 f脂肪 fb纤维 k热量 r生→熟系数 ============ */
+const FOODS_PRESET=[
+// 蛋白类
+{n:"鸡胸肉",cat:"蛋白",p:22.5,c:0,f:2.6,fb:0,k:115,r:1},
+{n:"鸡腿肉(去皮)",cat:"蛋白",p:19,c:0,f:5.5,fb:0,k:130,r:1},
+{n:"鸡全鸡/带皮",cat:"蛋白",p:18,c:0,f:9,fb:0,k:157,r:1},
+{n:"猪里脊",cat:"蛋白",p:20.5,c:0,f:6,fb:0,k:140,r:1},
+{n:"猪五花",cat:"蛋白",p:13.5,c:0,f:30,fb:0,k:330,r:1},
+{n:"猪绞肉",cat:"蛋白",p:17,c:0,f:15,fb:0,k:205,r:1},
+{n:"牛腱/瘦牛肉",cat:"蛋白",p:20,c:0,f:4,fb:0,k:120,r:1},
+{n:"牛排(西冷)",cat:"蛋白",p:20,c:0,f:12,fb:0,k:190,r:1},
+{n:"牛绞肉",cat:"蛋白",p:18,c:0,f:15,fb:0,k:215,r:1},
+{n:"羊肉",cat:"蛋白",p:18.5,c:0,f:10,fb:0,k:165,r:1},
+{n:"三文鱼",cat:"蛋白",p:20,c:0,f:13,fb:0,k:200,r:1},
+{n:"白鱼(巴沙/鲷)",cat:"蛋白",p:16,c:0,f:3,fb:0,k:95,r:1},
+{n:"鲈鱼",cat:"蛋白",p:18.5,c:0,f:3.5,fb:0,k:105,r:1},
+{n:"虾仁",cat:"蛋白",p:18,c:0.5,f:1,fb:0,k:85,r:1},
+{n:"鱿鱼",cat:"蛋白",p:16,c:1,f:1,fb:0,k:80,r:1},
+{n:"鸡蛋",cat:"蛋白",p:12.5,c:1,f:10,fb:0,k:145,r:1},
+{n:"蛋白液",cat:"蛋白",p:11,c:0.7,f:0,fb:0,k:50,r:1},
+{n:"硬豆腐",cat:"蛋白",p:12,c:2,f:6,fb:0.5,k:110,r:1},
+{n:"嫩豆腐",cat:"蛋白",p:5.5,c:2,f:3,fb:0.3,k:60,r:1},
+{n:"豆干",cat:"蛋白",p:16,c:4,f:8,fb:1,k:150,r:1},
+{n:"天贝Tempeh",cat:"蛋白",p:19,c:9,f:11,fb:5,k:195,r:1},
+{n:"希腊酸奶",cat:"蛋白",p:9,c:4,f:5,fb:0,k:100,r:1},
+{n:"牛奶",cat:"蛋白",p:3.3,c:5,f:3.5,fb:0,k:64,r:1},
+{n:"切达芝士",cat:"蛋白",p:25,c:1.3,f:33,fb:0,k:400,r:1},
+{n:"乳清蛋白粉",cat:"蛋白",p:78,c:8,f:6,fb:1,k:390,r:1},
+// 碳水类（r=生→熟重量系数）
+{n:"大米",cat:"碳水",p:7,c:77,f:0.8,fb:0.7,k:346,r:2.3},
+{n:"糙米",cat:"碳水",p:7.5,c:73,f:2.7,fb:3.5,k:350,r:2.2},
+{n:"面条(干)",cat:"碳水",p:10,c:72,f:1.5,fb:2,k:350,r:2.4},
+{n:"意面(干)",cat:"碳水",p:13,c:71,f:1.5,fb:3,k:355,r:2.4},
+{n:"米粉(干)",cat:"碳水",p:7,c:80,f:0.5,fb:1,k:360,r:2.5},
+{n:"燕麦",cat:"碳水",p:13,c:60,f:7,fb:10,k:375,r:3},
+{n:"全麦面包",cat:"碳水",p:9,c:43,f:3.5,fb:6,k:250,r:1},
+{n:"白面包",cat:"碳水",p:8,c:49,f:3,fb:2.5,k:265,r:1},
+{n:"土豆",cat:"碳水",p:2,c:17,f:0.1,fb:1.5,k:77,r:1},
+{n:"红薯",cat:"碳水",p:1.6,c:20,f:0.1,fb:3,k:86,r:1},
+{n:"玉米",cat:"碳水",p:3.3,c:19,f:1.3,fb:2.7,k:96,r:1},
+{n:"藜麦",cat:"碳水",p:14,c:64,f:6,fb:7,k:368,r:2.7},
+{n:"河粉(鲜)",cat:"碳水",p:3,c:25,f:0.3,fb:0.5,k:115,r:1},
+{n:"馒头",cat:"碳水",p:7,c:47,f:1,fb:1.3,k:220,r:1},
+{n:"鹰嘴豆(干)",cat:"碳水",p:19,c:61,f:6,fb:17,k:364,r:2.6},
+{n:"扁豆(干)",cat:"碳水",p:24,c:60,f:1,fb:11,k:350,r:2.5},
+// 脂肪类
+{n:"橄榄油",cat:"脂肪",p:0,c:0,f:100,fb:0,k:884,r:1},
+{n:"花生油",cat:"脂肪",p:0,c:0,f:100,fb:0,k:884,r:1},
+{n:"黄油",cat:"脂肪",p:0.9,c:0.1,f:81,fb:0,k:717,r:1},
+{n:"牛油果",cat:"脂肪",p:2,c:9,f:15,fb:7,k:160,r:1},
+{n:"花生",cat:"脂肪",p:26,c:16,f:49,fb:8,k:570,r:1},
+{n:"核桃",cat:"脂肪",p:15,c:14,f:65,fb:7,k:655,r:1},
+{n:"杏仁",cat:"脂肪",p:21,c:22,f:50,fb:12,k:580,r:1},
+{n:"芝麻酱",cat:"脂肪",p:17,c:21,f:53,fb:5,k:630,r:1},
+{n:"椰浆",cat:"脂肪",p:2,c:3,f:24,fb:0,k:230,r:1},
+// 蔬果类
+{n:"西兰花",cat:"蔬果",p:2.8,c:7,f:0.4,fb:2.6,k:34,r:1},
+{n:"菠菜",cat:"蔬果",p:2.9,c:3.6,f:0.4,fb:2.2,k:23,r:1},
+{n:"小白菜",cat:"蔬果",p:1.5,c:2.2,f:0.2,fb:1,k:13,r:1},
+{n:"番茄",cat:"蔬果",p:0.9,c:3.9,f:0.2,fb:1.2,k:18,r:1},
+{n:"黄瓜",cat:"蔬果",p:0.7,c:3.6,f:0.1,fb:0.5,k:15,r:1},
+{n:"胡萝卜",cat:"蔬果",p:0.9,c:10,f:0.2,fb:2.8,k:41,r:1},
+{n:"洋葱",cat:"蔬果",p:1.1,c:9,f:0.1,fb:1.7,k:40,r:1},
+{n:"蘑菇",cat:"蔬果",p:3,c:3.3,f:0.3,fb:1,k:22,r:1},
+{n:"甜椒",cat:"蔬果",p:1,c:6,f:0.3,fb:2,k:31,r:1},
+{n:"卷心菜",cat:"蔬果",p:1.3,c:6,f:0.1,fb:2.5,k:25,r:1},
+{n:"豆角",cat:"蔬果",p:1.8,c:7,f:0.2,fb:3,k:31,r:1},
+{n:"苹果",cat:"蔬果",p:0.3,c:14,f:0.2,fb:2.4,k:52,r:1},
+{n:"香蕉",cat:"蔬果",p:1.1,c:23,f:0.3,fb:2.6,k:89,r:1},
+{n:"蓝莓",cat:"蔬果",p:0.7,c:14,f:0.3,fb:2.4,k:57,r:1},
+{n:"橙子",cat:"蔬果",p:0.9,c:12,f:0.1,fb:2.4,k:47,r:1}
+];
+/* ============ 新加坡常见菜品库：中份(M)一人份营养 ============ */
+const DISHES=[
+{n:"海南鸡饭",k:617,p:25,c:75,f:23,fb:2},
+{n:"叻沙 Laksa",k:589,p:23,c:58,f:32,fb:4},
+{n:"云吞面(干捞)",k:555,p:23,c:75,f:18,fb:3},
+{n:"炒粿条",k:740,p:17,c:76,f:40,fb:3},
+{n:"经济饭(2菜1肉)",k:600,p:25,c:70,f:24,fb:5},
+{n:"鱼汤米粉",k:350,p:25,c:40,f:8,fb:3},
+{n:"肉骨茶(配饭)",k:590,p:35,c:55,f:25,fb:2},
+{n:"椰浆饭 Nasi Lemak",k:600,p:15,c:80,f:25,fb:4},
+{n:"印度煎饼(2片配咖喱)",k:500,p:10,c:60,f:24,fb:2},
+{n:"沙爹(10串配酱)",k:430,p:30,c:20,f:26,fb:2},
+{n:"虾面",k:530,p:25,c:60,f:20,fb:3},
+{n:"酿豆腐(汤)",k:380,p:25,c:40,f:10,fb:6},
+{n:"板面",k:560,p:22,c:70,f:20,fb:3},
+{n:"海鲜炒饭",k:680,p:22,c:76,f:30,fb:2},
+{n:"鸡排饭(台式)",k:750,p:32,c:85,f:30,fb:3},
+{n:"鱼片粥",k:330,p:20,c:45,f:6,fb:1},
+{n:"印度Briyani(鸡)",k:740,p:32,c:90,f:28,fb:4},
+{n:"韩式石锅拌饭",k:600,p:22,c:85,f:18,fb:5},
+{n:"日式三文鱼便当",k:650,p:30,c:80,f:20,fb:3},
+{n:"寿司(8件)",k:480,p:18,c:80,f:8,fb:2},
+{n:"麻辣香锅(小份)",k:700,p:30,c:40,f:45,fb:6},
+{n:"意面(番茄鸡肉)",k:600,p:30,c:70,f:20,fb:5},
+{n:"汉堡套餐",k:900,p:30,c:95,f:42,fb:4},
+{n:"披萨(2片)",k:570,p:24,c:60,f:26,fb:3},
+{n:"Subway 6寸(鸡)",k:350,p:23,c:45,f:8,fb:4},
+{n:"沙拉碗(鸡胸)",k:430,p:35,c:30,f:18,fb:8}
+];
+const PORTIONS={"小":0.75,"中":1,"大":1.3};
+/* ============ 状态与存储 ============ */
+const KEY="nutriState_v1";
+let S=null;
+function defaultState(){return{
+ version:1,updatedAt:Date.now(),
+ profiles:[
+  {id:"A",name:"成员A",sex:"F",age:30,height:160,weight:55,activity:1.4,goal:"maintain",ov:{}},
+  {id:"B",name:"成员B",sex:"M",age:30,height:172,weight:68,activity:1.4,goal:"maintain",ov:{}}
+ ],
+ settings:{splitA:50,currency:"SGD",supaUrl:"",supaKey:"",household:"home",apiKey:""},
+ foods:FOODS_PRESET.map((f,i)=>({id:"f"+i,...f})),
+ inventory:[],intake:[],dining:[]
+};}
+function load(){try{const raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):defaultState();}catch(e){S=defaultState();}}
+function save(){S.updatedAt=Date.now();localStorage.setItem(KEY,JSON.stringify(S));schedulePush();}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>new Date().toISOString().slice(0,10);
+const f1=x=>(Math.round(x*10)/10).toLocaleString();
+const f0=x=>Math.round(x).toLocaleString();
+function toast(m){const t=document.getElementById("toast");t.textContent=m;t.style.opacity=1;setTimeout(()=>t.style.opacity=0,2200);}
+const food=id=>S.foods.find(f=>f.id===id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ============ 周计算（周一起算） ============ */
+function weekStart(d){const dt=d?new Date(d):new Date();const day=(dt.getDay()+6)%7;dt.setDate(dt.getDate()-day);return dt.toISOString().slice(0,10);}
+function weekEnd(ws){const dt=new Date(ws);dt.setDate(dt.getDate()+6);return dt.toISOString().slice(0,10);}
+function inWeek(dateStr,ws){return dateStr>=ws&&dateStr<=weekEnd(ws);}
+function daysLeftInWeek(){const dt=new Date();return 7-((dt.getDay()+6)%7);}
+
+/* ============ 目标公式 ============ */
+const GOALS={maintain:{label:"维持",pk:1.2,kadj:0},bulk:{label:"增肌",pk:2.0,kadj:300},cut:{label:"减脂",pk:2.0,kadj:-400}};
+function targetsDaily(pr){
+ const g=GOALS[pr.goal]||GOALS.maintain;
+ const bmr=10*pr.weight+6.25*pr.height-5*pr.age+(pr.sex==="M"?5:-161);
+ const kcal=pr.ov.kcal??Math.round(bmr*pr.activity+g.kadj);
+ const p=pr.ov.p??Math.round(pr.weight*g.pk);
+ const f=pr.ov.f??Math.round(kcal*0.25/9);
+ const c=pr.ov.c??Math.round(Math.max(0,kcal-p*4-f*9)/4);
+ const fb=pr.ov.fb??Math.round(kcal/1000*14);
+ return{kcal,p,c,f,fb};
+}
+const targetsWeekly=pr=>{const d=targetsDaily(pr);return{kcal:d.kcal*7,p:d.p*7,c:d.c*7,f:d.f*7,fb:d.fb*7};};
+
+/* ============ 摄入统计 ============ */
+function macrosOfIntake(log){const fd=food(log.foodId);if(!fd)return null;
+ return grams=>({p:grams*fd.p/100,c:grams*fd.c/100,f:grams*fd.f/100,fb:grams*fd.fb/100,kcal:grams*fd.k/100});}
+function personWeekIntake(idx,ws){
+ const res={p:0,c:0,f:0,fb:0,kcal:0,homeK:0,outK:0};
+ for(const log of S.intake){if(!inWeek(log.date,ws))continue;const m=macrosOfIntake(log);if(!m)continue;
+  const g=idx===0?log.gA:log.gB;const v=m(g);
+  res.p+=v.p;res.c+=v.c;res.f+=v.f;res.fb+=v.fb;res.kcal+=v.kcal;res.homeK+=v.kcal;}
+ for(const d of S.dining){if(!inWeek(d.date,ws))continue;const sh=idx===0?d.shareA:1-d.shareA;
+  res.p+=d.p*sh;res.c+=d.c*sh;res.f+=d.f*sh;res.fb+=d.fb*sh;res.kcal+=d.k*sh;res.outK+=d.k*sh;}
+ return res;
+}
+function personDayIntake(idx,dateStr){
+ const res={p:0,c:0,f:0,fb:0,kcal:0};
+ for(const log of S.intake){if(log.date!==dateStr)continue;const m=macrosOfIntake(log);if(!m)continue;
+  const g=idx===0?log.gA:log.gB;const v=m(g);
+  res.p+=v.p;res.c+=v.c;res.f+=v.f;res.fb+=v.fb;res.kcal+=v.kcal;}
+ for(const d of S.dining){if(d.date!==dateStr)continue;const sh=idx===0?d.shareA:1-d.shareA;
+  res.p+=d.p*sh;res.c+=d.c*sh;res.f+=d.f*sh;res.fb+=d.fb*sh;res.kcal+=d.k*sh;}
+ return res;
+}
+function inventoryAvail(){const res={p:0,c:0,f:0,fb:0,kcal:0};
+ for(const it of S.inventory){const fd=food(it.foodId);if(!fd||it.remainingG<=0)continue;
+  res.p+=it.remainingG*fd.p/100;res.c+=it.remainingG*fd.c/100;res.f+=it.remainingG*fd.f/100;
+  res.fb+=it.remainingG*fd.fb/100;res.kcal+=it.remainingG*fd.k/100;}
+ return res;}
+function householdGaps(ws){
+ const tA=targetsWeekly(S.profiles[0]),tB=targetsWeekly(S.profiles[1]);
+ const iA=personWeekIntake(0,ws),iB=personWeekIntake(1,ws);
+ const avail=inventoryAvail(),gap={};
+ for(const m of["p","c","f","fb","kcal"]){
+  const need=Math.max(0,tA[m]-iA[m])+Math.max(0,tB[m]-iB[m]);
+  gap[m]={need,avail:avail[m],short:Math.max(0,need-avail[m])};}
+ return gap;
+}
+function expiryDays(it){if(!it.expiresAt)return null;return Math.ceil((new Date(it.expiresAt)-new Date(today()))/864e5);}
+/* ============ 导航 ============ */
+let PAGE="dash";
+document.getElementById("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ PAGE=b.dataset.p;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));render();});
+function render(){const el=document.getElementById("main");
+ el.innerHTML=({dash:pgDash,inv:pgInv,log:pgLog,stat:pgStat,set:pgSet})[PAGE]();
+ if(PAGE==="stat")drawCharts();window.scrollTo(0,0);}
+const MACROS=[["p","蛋白(g)"],["c","碳水(g)"],["f","脂肪(g)"],["kcal","热量(kcal)"],["fb","纤维(g)"]];
+const WEEKORDER=[["p","蛋白(g)"],["c","碳水(g)"],["f","脂肪(g)"],["fb","纤维(g)"],["kcal","热量(kcal)"]];
+const DAYLABELS=["周一","周二","周三","周四","周五","周六","周日"];
+
+/* ============ 看板 ============ */
+function pgDash(){
+ const ws=weekStart();let h=`<div class="mut" style="margin-bottom:8px">本周 ${ws} ~ ${weekEnd(ws)}（剩 ${daysLeftInWeek()} 天）</div>`;
+ // 临期警示
+ const exp=S.inventory.filter(it=>it.remainingG>0).map(it=>({it,d:expiryDays(it)})).filter(x=>x.d!==null&&x.d<=5).sort((a,b)=>a.d-b.d);
+ if(exp.length)h+=`<div class="card" style="border-color:#f0c48a"><h2 style="color:var(--warn)">⏰ 临期食材</h2>${exp.map(x=>`<div class="flexb" style="padding:3px 0"><span>${esc(food(x.it.foodId)?.n)} 剩 ${f0(x.it.remainingG)}g</span><span class="tag ${x.d<=2?"bad":"warn"}">${x.d<0?"已过期":x.d+"天"}</span></div>`).join("")}</div>`;
+ // 两人进度（周一~周日为行 × 蛋白/碳水/脂肪/纤维/热量为列，已摄入/日总量）
+ const weekDates=[];for(let i=0;i<7;i++){const dt=new Date(ws);dt.setDate(dt.getDate()+i);weekDates.push(dt.toISOString().slice(0,10));}
+ S.profiles.forEach((pr,idx)=>{
+  const t=targetsDaily(pr);
+  h+=`<div class="card"><h2>${esc(pr.name)} 本周进度</h2><table><tr><th>日期</th>${WEEKORDER.map(([,lb])=>`<th>${lb}</th>`).join("")}</tr>`;
+  weekDates.forEach((dt,i)=>{const got=personDayIntake(idx,dt);
+   h+=`<tr><td>${DAYLABELS[i]}</td>${WEEKORDER.map(([m])=>`<td>${f0(got[m])}/${f0(t[m])}</td>`).join("")}</tr>`;});
+  h+=`</table></div>`;});
+ // 家庭补充需求
+ const gap=householdGaps(ws);
+ h+=`<div class="card"><h2>本周还需补充（两人合计缺口 − 现有库存）</h2><table><tr><th>指标</th><th>两人还需</th><th>库存可提供</th><th>需补充</th></tr>`;
+ for(const[m,lb]of MACROS){const g=gap[m];
+  h+=`<tr><td>${lb}</td><td>${f0(g.need)}</td><td>${f0(g.avail)}</td><td>${g.short>0?`<b style="color:var(--bad)">${f0(g.short)}</b>`:'<span class="tag">充足</span>'}</td></tr>`;}
+ h+=`</table>`;
+ const pShort=gap.p.short,cShort=gap.c.short;
+ if(pShort>0)h+=`<div class="mut" style="margin-top:6px">蛋白缺口 ≈ 鸡胸肉生重 ${f0(pShort/0.225)}g / 鸡蛋 ${f0(pShort/6.3)} 个</div>`;
+ if(cShort>0)h+=`<div class="mut">碳水缺口 ≈ 大米生重 ${f0(cShort/0.77)}g（约熟饭 ${f0(cShort/0.77*2.3)}g）</div>`;
+ h+=`<button class="btn2" onclick="genList()">生成采购清单</button><div id="shoplist"></div></div>`;
+ return h;
+}
+function genList(){
+ const gap=householdGaps(weekStart());const lines=[`【本周采购清单 ${today()}】`];
+ const pick=(m,foods)=>{if(gap[m].short<=0)return;
+  const opts=foods.map(nm=>{const fd=S.foods.find(f=>f.n===nm);if(!fd)return null;
+   const per=fd[m==="kcal"?"k":m]/100;if(per<=0)return null;
+   const ch=bestChannel(fd.id);return`${nm} ${f0(gap[m].short/per)}g${ch?`（${ch}最划算）`:""}`;}).filter(Boolean);
+  if(opts.length)lines.push(`${{p:"蛋白",c:"碳水",f:"脂肪",fb:"纤维"}[m]}缺口 ${f0(gap[m].short)}g，任选其一：`+opts.join(" / "));};
+ pick("p",["鸡胸肉","三文鱼","硬豆腐"]);pick("c",["大米","燕麦","土豆"]);pick("f",["橄榄油","牛油果","花生"]);pick("fb",["西兰花","燕麦","苹果"]);
+ if(lines.length===1)lines.push("库存充足，无需补充 🎉");
+ const txt=lines.join("\n");
+ document.getElementById("shoplist").innerHTML=`<textarea id="listtxt" style="margin-top:8px">${esc(txt)}</textarea><button class="btn2" onclick="navigator.clipboard.writeText(document.getElementById('listtxt').value).then(()=>toast('已复制'))">复制</button>`;
+}
+function bestChannel(foodId){
+ const recs=S.inventory.filter(it=>it.foodId===foodId&&it.price>0&&it.weightG>0);
+ if(!recs.length)return null;const by={};
+ recs.forEach(r=>{const u=r.price/(r.weightG/1000);(by[r.channel]=by[r.channel]||[]).push(u);});
+ let best=null,bu=1e9;for(const ch in by){const avg=by[ch].reduce((a,b)=>a+b)/by[ch].length;if(avg<bu){bu=avg;best=ch;}}
+ return best;
+}
+
+/* ============ 库存 ============ */
+function pgInv(){
+ let h=`<div class="card"><h2>入库</h2>
+ <div class="seg" id="invmode"><button class="on" onclick="invMode(0,this)">手动录入</button><button onclick="invMode(1,this)">粘贴小票解析</button></div>
+ <div id="invform">${invFormHtml()}</div><div id="receiptbox" style="display:none">
+  <label>粘贴 e-receipt 文本（超市/网购）</label><textarea id="rctxt" placeholder="每行一项，如：Chicken Breast 500g $6.50"></textarea>
+  <label>渠道</label><select id="rcch"><option>超市</option><option>网购</option><option>市场</option><option>其他</option></select>
+  <button class="btn" onclick="parseReceipt()">解析</button><div id="rcout"></div></div></div>`;
+ // 分组列表
+ const cats=["蛋白","碳水","脂肪","蔬果"];
+ for(const cat of cats){
+  const items=S.inventory.filter(it=>food(it.foodId)?.cat===cat&&it.remainingG>0.5).sort((a,b)=>(a.expiresAt||"9")<(b.expiresAt||"9")?-1:1);
+  if(!items.length)continue;
+  h+=`<div class="card"><h2>${cat}类库存</h2><table><tr><th>食材</th><th>剩余/购入</th><th>有效期</th><th>价格</th><th></th></tr>`;
+  for(const it of items){const d=expiryDays(it);
+   h+=`<tr><td>${esc(food(it.foodId)?.n)}</td><td>${f0(it.remainingG)}/${f0(it.weightG)}g</td>
+   <td>${it.expiresAt?`<span class="tag ${d<=2?"bad":d<=5?"warn":""}">${d<0?"过期":d+"天"}</span>`:"-"}</td>
+   <td>${it.price?"S$"+f1(it.price):"-"}<div class="mut">${esc(it.channel||"")}</div></td>
+   <td><span class="del" onclick="delInv('${it.id}')">删除</span></td></tr>`;}
+  h+=`</table></div>`;}
+ if(!S.inventory.some(it=>it.remainingG>0.5))h+=`<div class="card mut">暂无库存，先入库食材吧</div>`;
+ return h;
+}
+function invFormHtml(sel){
+ const opts=cat=>S.foods.filter(f=>f.cat===cat).map(f=>`<option value="${f.id}" ${sel===f.id?"selected":""}>${esc(f.n)}</option>`).join("");
+ return`<div class="row"><div><label>食材</label><select id="ivfood">
+ <optgroup label="蛋白">${opts("蛋白")}</optgroup><optgroup label="碳水">${opts("碳水")}</optgroup>
+ <optgroup label="脂肪">${opts("脂肪")}</optgroup><optgroup label="蔬果">${opts("蔬果")}</optgroup></select></div>
+ <div><label>生重(g)</label><input id="ivwt" type="number" inputmode="decimal"></div></div>
+ <div class="row"><div><label>价格(S$)</label><input id="ivpr" type="number" step="0.01" inputmode="decimal"></div>
+ <div><label>渠道</label><select id="ivch"><option>超市</option><option>网购</option><option>市场</option><option>其他</option></select></div></div>
+ <div class="row"><div><label>购买日期</label><input id="ivbd" type="date" value="${today()}"></div>
+ <div><label>有效期至</label><input id="ived" type="date"></div></div>
+ <button class="btn" onclick="addInv()">入库</button>`;
+}
+function invMode(m,btn){document.querySelectorAll("#invmode button").forEach(b=>b.classList.toggle("on",b===btn));
+ document.getElementById("invform").style.display=m?"none":"";document.getElementById("receiptbox").style.display=m?"":"none";}
+function addInv(){
+ const wt=parseFloat(document.getElementById("ivwt").value);if(!wt||wt<=0)return toast("请填写重量");
+ S.inventory.push({id:uid(),foodId:document.getElementById("ivfood").value,weightG:wt,remainingG:wt,
+  price:parseFloat(document.getElementById("ivpr").value)||0,channel:document.getElementById("ivch").value,
+  boughtAt:document.getElementById("ivbd").value||today(),expiresAt:document.getElementById("ived").value||""});
+ save();toast("已入库");render();}
+function delInv(id){if(!confirm("删除该批库存？"))return;S.inventory=S.inventory.filter(x=>x.id!==id);save();render();}
+
+/* ============ 小票解析 ============ */
+function parseReceipt(){
+ const txt=document.getElementById("rctxt").value,ch=document.getElementById("rcch").value;
+ const lines=txt.split(/\n+/).map(l=>l.trim()).filter(Boolean);const rows=[];
+ for(const line of lines){
+  const low=line.toLowerCase();
+  const fd=S.foods.find(f=>low.includes(f.n.toLowerCase()))||S.foods.find(f=>(ALIAS[f.n]||[]).some(a=>low.includes(a)));
+  const wm=low.match(/(\d+(?:\.\d+)?)\s*(kg|g|克|千克)/);
+  const pm=low.match(/(?:s?\$|sgd)\s*(\d+(?:\.\d+)?)/)||low.match(/(\d+(?:\.\d+)?)\s*(?:元|dollar)/);
+  let g=wm?parseFloat(wm[1]):0;if(wm&&(wm[2]==="kg"||wm[2]==="千克"))g*=1000;
+  rows.push({line,foodId:fd?.id||"",g,price:pm?parseFloat(pm[1]):0});}
+ if(!rows.length)return toast("没有可解析内容");
+ const opts=S.foods.map(f=>`<option value="${f.id}">${esc(f.n)}</option>`).join("");
+ document.getElementById("rcout").innerHTML=`<h3>确认解析结果</h3>`+rows.map((r,i)=>`
+  <div class="card" style="padding:8px;margin:6px 0"><div class="mut">${esc(r.line)}</div>
+  <div class="row"><select id="rf${i}"><option value="">（跳过此行）</option>${opts}</select>
+  <input id="rg${i}" type="number" placeholder="克" value="${r.g||""}">
+  <input id="rp${i}" type="number" step="0.01" placeholder="S$" value="${r.price||""}"></div></div>`).join("")+
+  `<button class="btn" onclick="confirmReceipt(${rows.length},'${esc(ch)}')">批量入库</button>`;
+ rows.forEach((r,i)=>{if(r.foodId)document.getElementById("rf"+i).value=r.foodId;});
+}
+const ALIAS={"鸡胸肉":["chicken breast","chicken fillet"],"鸡腿肉(去皮)":["chicken thigh","chicken leg"],"三文鱼":["salmon"],"白鱼(巴沙/鲷)":["dory","tilapia","fish fillet"],"虾仁":["prawn","shrimp"],"鸡蛋":["egg"],"牛排(西冷)":["sirloin","steak","beef"],"猪里脊":["pork loin","pork fillet"],"猪五花":["pork belly"],"大米":["rice"],"糙米":["brown rice"],"意面(干)":["pasta","spaghetti"],"燕麦":["oat","rolled oats"],"全麦面包":["wholemeal bread","wholegrain bread"],"白面包":["bread","toast"],"土豆":["potato"],"红薯":["sweet potato"],"牛奶":["milk"],"希腊酸奶":["greek yogurt","yoghurt"],"切达芝士":["cheddar","cheese"],"牛油果":["avocado"],"橄榄油":["olive oil"],"西兰花":["broccoli"],"菠菜":["spinach"],"番茄":["tomato"],"黄瓜":["cucumber"],"胡萝卜":["carrot"],"洋葱":["onion"],"蘑菇":["mushroom"],"香蕉":["banana"],"苹果":["apple"],"蓝莓":["blueberr"],"橙子":["orange"],"硬豆腐":["tofu"],"嫩豆腐":["silken tofu"]};
+function confirmReceipt(n,ch){let added=0;
+ for(let i=0;i<n;i++){const fid=document.getElementById("rf"+i).value;if(!fid)continue;
+  const g=parseFloat(document.getElementById("rg"+i).value)||0;if(g<=0)continue;
+  S.inventory.push({id:uid(),foodId:fid,weightG:g,remainingG:g,price:parseFloat(document.getElementById("rp"+i).value)||0,
+   channel:ch,boughtAt:today(),expiresAt:""});added++;}
+ if(added){save();toast(`已入库 ${added} 项（有效期可在库存页补填）`);render();}else toast("没有可入库的行");}
+/* ============ 记录页 ============ */
+let LOGMODE=0;
+function pgLog(){
+ const inv=S.inventory.filter(it=>it.remainingG>0.5);
+ const invOpts=inv.sort((a,b)=>(a.expiresAt||"9")<(b.expiresAt||"9")?-1:1)
+  .map(it=>{const fd=food(it.foodId);const d=expiryDays(it);
+   return`<option value="${it.id}" data-r="${fd.r}" data-cat="${fd.cat}">${esc(fd.n)}｜剩${f0(it.remainingG)}g${d!==null?"｜"+(d<0?"已过期":d+"天到期"):""}</option>`;}).join("");
+ const dishOpts=DISHES.map((d,i)=>`<option value="${i}">${esc(d.n)}</option>`).join("");
+ const spA=S.settings.splitA;
+ let h=`<div class="card"><h2>录入摄入</h2>
+ <div class="seg"><button class="${LOGMODE?"":"on"}" onclick="LOGMODE=0;render()">🏠 在家</button><button class="${LOGMODE?"on":""}" onclick="LOGMODE=1;render()">🍜 外食</button></div>`;
+ if(!LOGMODE){
+  h+=inv.length?`
+  <label>选择库存批次（按到期日排序）</label><select id="lginv" onchange="lgHint()">${invOpts}</select>
+  <div class="row"><div><label>消耗重量(g) <span id="lgwlabel">生重</span></label><input id="lgwt" type="number" inputmode="decimal" oninput="lgSplit()"></div>
+  <div><label>熟重录入(碳水类)</label><select id="lgck" onchange="lgHint()"><option value="0">按生重</option><option value="1">按熟重</option></select></div></div>
+  <div class="mut" id="lgcvt"></div>
+  <label>分摊：${esc(S.profiles[0].name)} <span id="lgpct">${spA}</span>%</label>
+  <input id="lgsl" type="range" min="0" max="100" value="${spA}" oninput="lgSplit()">
+  <div class="mut" id="lgsplit"></div>
+  <div class="row"><div><label>日期</label><input id="lgdt" type="date" value="${today()}"></div></div>
+  <button class="btn" onclick="addIntake()">记录并扣库存</button>`:`<div class="mut" style="margin-top:8px">库存为空，请先入库</div>`;
+ }else{
+  h+=`<label>菜品（新加坡常见）</label><select id="dodish" onchange="doFill()"><option value="">— 手动填写 —</option>${dishOpts}</select>
+  <div class="row"><div><label>份量</label><select id="dopt" onchange="doFill()"><option>小</option><option selected>中</option><option>大</option></select></div>
+  <div><label>菜名(可改)</label><input id="doname" placeholder="如 海南鸡饭"></div></div>
+  <div class="row"><div><label>热量kcal</label><input id="dok" type="number"></div><div><label>蛋白g</label><input id="dop" type="number"></div><div><label>碳水g</label><input id="doc" type="number"></div></div>
+  <div class="row"><div><label>脂肪g</label><input id="dof" type="number"></div><div><label>纤维g</label><input id="dofb" type="number"></div>
+  <div><label>日期</label><input id="dodt" type="date" value="${today()}"></div></div>
+  <label>📷 拍照 AI 估算（食物+餐具入镜作参照）${S.settings.apiKey?"":"<span class='tag warn'>设置页填 API 密钥后可用</span>"}</label>
+  <input id="dophoto" type="file" accept="image/*" capture="environment">
+  <button class="btn2" onclick="aiEstimate()" ${S.settings.apiKey?"":"disabled"}>AI 估算营养</button>
+  <div class="mut" id="aistat"></div>
+  <label>分摊：${esc(S.profiles[0].name)} <span id="dopct">${spA}</span>%（这份是两人分食时才需调整；一人独食则拉到对应一侧）</label>
+  <input id="dosl" type="range" min="0" max="100" value="${spA}" oninput="document.getElementById('dopct').textContent=this.value">
+  <button class="btn" onclick="addDining()">记录外食</button>`;
+ }
+ h+=`</div>`;
+ // 今日流水
+ const t=today();
+ const logs=S.intake.filter(l=>l.date===t),dins=S.dining.filter(d=>d.date===t);
+ h+=`<div class="card"><h2>今日流水</h2>`;
+ if(!logs.length&&!dins.length)h+=`<div class="mut">今天还没有记录</div>`;
+ for(const l of logs){const fd=food(l.foodId);
+  h+=`<div class="flexb" style="padding:5px 0;border-bottom:1px solid var(--line)"><span>🏠 ${esc(fd?.n)} ${f0(l.gA+l.gB)}g <span class="mut">(${esc(S.profiles[0].name)}${f0(l.gA)}g/${esc(S.profiles[1].name)}${f0(l.gB)}g)</span></span><span class="del" onclick="delIntake('${l.id}')">撤销</span></div>`;}
+ for(const d of dins){
+  h+=`<div class="flexb" style="padding:5px 0;border-bottom:1px solid var(--line)"><span>🍜 ${esc(d.name)} ${f0(d.k)}kcal/P${f0(d.p)}g <span class="mut">(${esc(S.profiles[0].name)}占${f0(d.shareA*100)}%)</span></span><span class="del" onclick="delDining('${d.id}')">撤销</span></div>`;}
+ h+=`</div>`;
+ return h;
+}
+function lgHint(){const sel=document.getElementById("lginv");if(!sel||!sel.value)return;
+ const o=sel.selectedOptions[0],r=parseFloat(o.dataset.r),isCarb=o.dataset.cat==="碳水";
+ const ck=document.getElementById("lgck");ck.disabled=!isCarb||r===1;if(ck.disabled)ck.value="0";
+ document.getElementById("lgwlabel").textContent=ck.value==="1"?"熟重":"生重";
+ document.getElementById("lgcvt").textContent=ck.value==="1"?`将按系数 ÷${r} 换算为生重扣库存`:"";lgSplit();}
+function lgSplit(){const wt=parseFloat(document.getElementById("lgwt")?.value)||0;
+ const pct=parseInt(document.getElementById("lgsl").value);document.getElementById("lgpct").textContent=pct;
+ const sel=document.getElementById("lginv"),o=sel.selectedOptions[0];
+ let raw=wt;if(document.getElementById("lgck").value==="1")raw=wt/parseFloat(o.dataset.r);
+ document.getElementById("lgsplit").textContent=wt?`生重 ${f0(raw)}g → ${S.profiles[0].name} ${f0(raw*pct/100)}g｜${S.profiles[1].name} ${f0(raw*(100-pct)/100)}g`:"";}
+function addIntake(){
+ const sel=document.getElementById("lginv");const it=S.inventory.find(x=>x.id===sel.value);if(!it)return;
+ let wt=parseFloat(document.getElementById("lgwt").value);if(!wt||wt<=0)return toast("请填写重量");
+ const fd=food(it.foodId);
+ if(document.getElementById("lgck").value==="1")wt=wt/fd.r;
+ if(wt>it.remainingG+1){if(!confirm(`超出剩余库存(${f0(it.remainingG)}g)，仍按 ${f0(wt)}g 记录？`))return;}
+ const pct=parseInt(document.getElementById("lgsl").value)/100;
+ S.intake.push({id:uid(),date:document.getElementById("lgdt").value||today(),foodId:it.foodId,invId:it.id,
+  gA:wt*pct,gB:wt*(1-pct)});
+ it.remainingG=Math.max(0,it.remainingG-wt);save();toast("已记录");render();}
+function delIntake(id){const l=S.intake.find(x=>x.id===id);if(!l)return;
+ const it=S.inventory.find(x=>x.id===l.invId);if(it)it.remainingG=Math.min(it.weightG,it.remainingG+l.gA+l.gB);
+ S.intake=S.intake.filter(x=>x.id!==id);save();render();}
+function doFill(){const i=document.getElementById("dodish").value;if(i==="")return;
+ const d=DISHES[+i],m=PORTIONS[document.getElementById("dopt").value];
+ document.getElementById("doname").value=d.n;
+ for(const[k,el]of[["k","dok"],["p","dop"],["c","doc"],["f","dof"],["fb","dofb"]])
+  document.getElementById(el).value=Math.round(d[k]*m);}
+function addDining(){
+ const v=id=>parseFloat(document.getElementById(id).value)||0;
+ const name=document.getElementById("doname").value.trim()||"外食";
+ if(!v("dok")&&!v("dop"))return toast("请填写或估算营养值");
+ S.dining.push({id:uid(),date:document.getElementById("dodt").value||today(),name,
+  portion:document.getElementById("dopt").value,k:v("dok"),p:v("dop"),c:v("doc"),f:v("dof"),fb:v("dofb"),
+  shareA:parseInt(document.getElementById("dosl").value)/100});
+ save();toast("已记录外食");render();}
+function delDining(id){S.dining=S.dining.filter(x=>x.id!==id);save();render();}
+
+/* ============ 拍照 AI 估算 ============ */
+async function aiEstimate(){
+ const file=document.getElementById("dophoto").files[0];if(!file)return toast("请先拍照或选择照片");
+ const st=document.getElementById("aistat");st.textContent="压缩图片中…";
+ try{
+  const b64=await resizeImg(file,1024);st.textContent="AI 分析中…";
+  const hint=document.getElementById("doname").value.trim();
+  const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{
+   "content-type":"application/json","x-api-key":S.settings.apiKey,
+   "anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+   body:JSON.stringify({model:"claude-haiku-4-5",max_tokens:400,messages:[{role:"user",content:[
+    {type:"image",source:{type:"base64",media_type:"image/jpeg",data:b64}},
+    {type:"text",text:`这是一餐新加坡外食${hint?`，可能是「${hint}」`:""}。请以照片中餐具（筷子/勺叉/盘碗）为尺寸参照估算整份食物的营养。只返回JSON，不要其他文字：{"dish":"菜名","kcal":数字,"protein_g":数字,"carb_g":数字,"fat_g":数字,"fiber_g":数字}`}]}]})});
+  const data=await res.json();
+  if(data.error)throw new Error(data.error.message);
+  const txt=data.content?.[0]?.text||"";const jm=txt.match(/\{[\s\S]*\}/);if(!jm)throw new Error("未返回有效结果");
+  const j=JSON.parse(jm[0]);
+  if(j.dish&&!hint)document.getElementById("doname").value=j.dish;
+  document.getElementById("dok").value=Math.round(j.kcal||0);
+  document.getElementById("dop").value=Math.round(j.protein_g||0);
+  document.getElementById("doc").value=Math.round(j.carb_g||0);
+  document.getElementById("dof").value=Math.round(j.fat_g||0);
+  document.getElementById("dofb").value=Math.round(j.fiber_g||0);
+  st.textContent="✅ 已填入估算值，可手动微调";
+ }catch(e){st.textContent="估算失败："+e.message;}
+}
+function resizeImg(file,max){return new Promise((ok,no)=>{
+ const img=new Image();img.onload=()=>{
+  const sc=Math.min(1,max/Math.max(img.width,img.height));
+  const cv=document.createElement("canvas");cv.width=img.width*sc;cv.height=img.height*sc;
+  cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+  ok(cv.toDataURL("image/jpeg",0.8).split(",")[1]);URL.revokeObjectURL(img.src);};
+ img.onerror=no;img.src=URL.createObjectURL(file);});}
+/* ============ 统计页 ============ */
+let STATFOOD="";
+function pgStat(){
+ const ws=weekStart();
+ let h=`<div class="card"><h2>本周达成率</h2>`;
+ S.profiles.forEach((pr,idx)=>{const t=targetsWeekly(pr),got=personWeekIntake(idx,ws);
+  h+=`<h3>${esc(pr.name)}</h3>`;
+  for(const[m,lb]of MACROS){const pct=t[m]?got[m]/t[m]*100:0;
+   h+=`<div class="flexb"><span class="mut">${lb}</span><span class="mut">${f0(pct)}%</span></div><div class="bar"><i class="${pct>110?"over":""}" style="width:${Math.min(100,pct)}%"></i></div>`;}
+  const totK=got.homeK+got.outK;
+  h+=`<div class="mut">在家 ${f0(got.homeK)} kcal ｜ 外食 ${f0(got.outK)} kcal（占 ${totK?f0(got.outK/totK*100):0}%）</div>`;});
+ h+=`</div>`;
+ // 近8周蛋白达成趋势
+ h+=`<div class="card"><h2>近8周蛋白达成率</h2><div id="wkchart"></div></div>`;
+ // 价格追踪
+ const foodsWithPrice=[...new Set(S.inventory.filter(it=>it.price>0&&it.weightG>0).map(it=>it.foodId))];
+ h+=`<div class="card"><h2>价格追踪（SGD/kg）</h2>`;
+ if(!foodsWithPrice.length){h+=`<div class="mut">入库时填写价格后，这里会显示各渠道单价对比</div></div>`;return h;}
+ if(!STATFOOD||!foodsWithPrice.includes(STATFOOD))STATFOOD=foodsWithPrice[0];
+ h+=`<select onchange="STATFOOD=this.value;render()">${foodsWithPrice.map(id=>`<option value="${id}" ${id===STATFOOD?"selected":""}>${esc(food(id)?.n)}</option>`).join("")}</select>`;
+ const recs=S.inventory.filter(it=>it.foodId===STATFOOD&&it.price>0&&it.weightG>0).sort((a,b)=>a.boughtAt<b.boughtAt?-1:1);
+ const by={};recs.forEach(r=>{(by[r.channel]=by[r.channel]||[]).push(r);});
+ const fd=food(STATFOOD);
+ h+=`<table style="margin-top:8px"><tr><th>渠道</th><th>均价 SGD/kg</th><th>最近价</th><th>SGD/100g蛋白</th><th>次数</th></tr>`;
+ let bestCh=null,bestU=1e9;
+ for(const ch in by){const us=by[ch].map(r=>r.price/(r.weightG/1000));const avg=us.reduce((a,b)=>a+b)/us.length;
+  if(avg<bestU){bestU=avg;bestCh=ch;}
+  const perP=fd.p>0?avg/10/fd.p*100:null;
+  h+=`<tr><td>${esc(ch)}</td><td>${f1(avg)}</td><td>${f1(us[us.length-1])}</td><td>${perP?f1(perP):"-"}</td><td>${us.length}</td></tr>`;}
+ h+=`</table><div class="mut" style="margin-top:6px">💰 最划算渠道：<b>${esc(bestCh)}</b>（均价 S$${f1(bestU)}/kg）</div><div id="prchart"></div></div>`;
+ return h;
+}
+function drawCharts(){
+ // 近8周蛋白达成
+ const el=document.getElementById("wkchart");
+ if(el){const weeks=[];for(let i=7;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i*7);weeks.push(weekStart(d));}
+  const series=S.profiles.map((pr,idx)=>{const t=targetsWeekly(pr);
+   return weeks.map(ws=>t.p?personWeekIntake(idx,ws).p/t.p*100:0);});
+  el.innerHTML=lineChart(weeks.map(w=>w.slice(5)),series,[["#2e7d52",S.profiles[0].name],["#c77700",S.profiles[1].name]],"%");}
+ // 价格趋势
+ const pe=document.getElementById("prchart");
+ if(pe&&STATFOOD){const recs=S.inventory.filter(it=>it.foodId===STATFOOD&&it.price>0&&it.weightG>0).sort((a,b)=>a.boughtAt<b.boughtAt?-1:1);
+  if(recs.length>=2){const chs=[...new Set(recs.map(r=>r.channel))];const colors=["#2e7d52","#c77700","#4a6fb5","#a3499a"];
+   const labels=recs.map(r=>r.boughtAt.slice(5));
+   const series=chs.map(ch=>recs.map(r=>r.channel===ch?r.price/(r.weightG/1000):null));
+   pe.innerHTML=lineChart(labels,series,chs.map((c,i)=>[colors[i%4],c]),"S$/kg");}}
+}
+function lineChart(labels,series,legends,unit){
+ const W=600,H=220,PL=40,PB=28,PT=14,PR=10;
+ const all=series.flat().filter(v=>v!==null&&isFinite(v));if(!all.length)return"<div class='mut'>数据不足</div>";
+ const mx=Math.max(...all)*1.15||1,n=labels.length;
+ const x=i=>PL+(W-PL-PR)*(n===1?0.5:i/(n-1)),y=v=>PT+(H-PT-PB)*(1-v/mx);
+ let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+ for(let g=0;g<=4;g++){const gy=PT+(H-PT-PB)*g/4;
+  s+=`<line x1="${PL}" y1="${gy}" x2="${W-PR}" y2="${gy}" stroke="#e3e8e5"/><text x="${PL-4}" y="${gy+4}" font-size="10" fill="#7a8a81" text-anchor="end">${f0(mx*(1-g/4))}</text>`;}
+ labels.forEach((lb,i)=>{if(n<=10||i%2===0)s+=`<text x="${x(i)}" y="${H-8}" font-size="10" fill="#7a8a81" text-anchor="middle">${esc(lb)}</text>`;});
+ series.forEach((sr,si)=>{const col=legends[si][0];let path="",started=false;
+  sr.forEach((v,i)=>{if(v===null)return;path+=(started?"L":"M")+x(i)+" "+y(v);started=true;
+   s+=`<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${col}"/>`;});
+  s+=`<path d="${path}" fill="none" stroke="${col}" stroke-width="2"/>`;});
+ legends.forEach((lg,i)=>{s+=`<rect x="${PL+i*110}" y="2" width="10" height="10" fill="${lg[0]}" rx="2"/><text x="${PL+i*110+14}" y="11" font-size="11" fill="#22302a">${esc(lg[1])} ${i===0?"("+unit+")":""}</text>`;});
+ return s+"</svg>";
+}
+
+/* ============ 设置页 ============ */
+function pgSet(){
+ let h="";
+ S.profiles.forEach((pr,idx)=>{const t=targetsDaily(pr);
+  h+=`<div class="card"><h2>${idx===0?"成员 A":"成员 B"} 档案</h2>
+  <div class="row"><div><label>昵称</label><input id="pn${idx}" value="${esc(pr.name)}"></div>
+  <div><label>性别</label><select id="ps${idx}"><option value="F" ${pr.sex==="F"?"selected":""}>女</option><option value="M" ${pr.sex==="M"?"selected":""}>男</option></select></div>
+  <div><label>年龄</label><input id="pa${idx}" type="number" value="${pr.age}"></div></div>
+  <div class="row"><div><label>身高cm</label><input id="ph${idx}" type="number" value="${pr.height}"></div>
+  <div><label>体重kg</label><input id="pw${idx}" type="number" step="0.1" value="${pr.weight}"></div></div>
+  <div class="row"><div><label>活动量</label><select id="pv${idx}">
+   ${[["1.2","久坐"],["1.4","轻度活动"],["1.6","中度运动"],["1.8","高强度"]].map(([v,l])=>`<option value="${v}" ${+v===pr.activity?"selected":""}>${l} ×${v}</option>`).join("")}</select></div>
+  <div><label>目标</label><select id="pg${idx}">${Object.entries(GOALS).map(([k,g])=>`<option value="${k}" ${k===pr.goal?"selected":""}>${g.label}</option>`).join("")}</select></div></div>
+  <div class="mut" style="margin-top:8px">公式建议(每日)：蛋白 ${t.p}g｜碳水 ${t.c}g｜脂肪 ${t.f}g｜${t.kcal}kcal｜纤维 ${t.fb}g</div>
+  <details><summary>手动覆盖目标（留空用公式值）</summary>
+  <div class="row">${[["p","蛋白g"],["c","碳水g"],["f","脂肪g"]].map(([m,l])=>`<div><label>${l}</label><input id="po_${m}${idx}" type="number" value="${pr.ov[m]??""}"></div>`).join("")}</div>
+  <div class="row">${[["kcal","热量"],["fb","纤维g"]].map(([m,l])=>`<div><label>${l}</label><input id="po_${m}${idx}" type="number" value="${pr.ov[m]??""}"></div>`).join("")}<div></div></div></details>
+  <button class="btn" onclick="saveProfile(${idx})">保存</button></div>`;});
+ h+=`<div class="card"><h2>通用</h2><label>默认分摊：${esc(S.profiles[0].name)} <span id="setpct">${S.settings.splitA}</span>%</label>
+ <input type="range" min="0" max="100" value="${S.settings.splitA}" oninput="document.getElementById('setpct').textContent=this.value" onchange="S.settings.splitA=+this.value;save();toast('已保存')">
+ <label>Claude API 密钥（外食拍照估算，Haiku 每张约 S$0.005）</label><input id="setapi" type="password" value="${esc(S.settings.apiKey)}" placeholder="sk-ant-...">
+ <button class="btn2" onclick="S.settings.apiKey=document.getElementById('setapi').value.trim();save();toast('已保存')">保存密钥</button></div>`;
+ // 云同步
+ h+=`<div class="card"><h2>云同步（Supabase）</h2>
+ <div class="mut">两人各设备数据实时共享。免费注册 supabase.com → 新建项目 → SQL Editor 执行下方语句 → 填入 URL 和 anon key。</div>
+ <details><summary>建表 SQL（点击展开复制）</summary><textarea readonly>create table if not exists nut_state(id text primary key,data jsonb,updated_at timestamptz default now());
+alter table nut_state enable row level security;
+create policy "anon_all" on nut_state for all using (true) with check (true);</textarea></details>
+ <label>Project URL</label><input id="setsu" value="${esc(S.settings.supaUrl)}" placeholder="https://xxxx.supabase.co">
+ <label>anon key</label><input id="setsk" type="password" value="${esc(S.settings.supaKey)}">
+ <label>家庭标识（两人填相同即可，如 home）</label><input id="setsh" value="${esc(S.settings.household)}">
+ <button class="btn" onclick="saveSync()">保存并连接</button></div>`;
+ // 食材库管理
+ h+=`<div class="card"><h2>食材库（${S.foods.length} 种）</h2>
+ <details><summary>添加/修正食材（营养值按每100g生重）</summary>
+ <label>基于现有食材修正（可选）</label><select id="nfbase" onchange="nfLoad()"><option value="">— 新建 —</option>${S.foods.map(f=>`<option value="${f.id}">${esc(f.n)}</option>`).join("")}</select>
+ <div class="row"><div><label>名称</label><input id="nfn"></div><div><label>分类</label><select id="nfc"><option>蛋白</option><option>碳水</option><option>脂肪</option><option>蔬果</option></select></div></div>
+ <div class="row"><div><label>蛋白g</label><input id="nfp" type="number" step="0.1"></div><div><label>碳水g</label><input id="nfcb" type="number" step="0.1"></div><div><label>脂肪g</label><input id="nff" type="number" step="0.1"></div></div>
+ <div class="row"><div><label>纤维g</label><input id="nffb" type="number" step="0.1"></div><div><label>热量kcal</label><input id="nfk" type="number"></div><div><label>生→熟系数</label><input id="nfr" type="number" step="0.1" value="1"></div></div>
+ <button class="btn" onclick="addFood()">保存食材</button></details>
+ <details><summary>查看全部食材</summary><table><tr><th>名称</th><th>类</th><th>P/C/F</th><th>系数</th><th></th></tr>
+ ${S.foods.map(f=>`<tr><td>${esc(f.n)}</td><td>${f.cat}</td><td class="mut">${f.p}/${f.c}/${f.f}</td><td>${f.r}</td><td><span class="del" onclick="delFood('${f.id}')">删</span></td></tr>`).join("")}</table></details></div>`;
+ // 备份
+ h+=`<div class="card"><h2>备份</h2><button class="btn2" onclick="exportJson()">导出 JSON</button>
+ <label style="margin-top:10px">导入 JSON（覆盖当前数据）</label><input type="file" accept=".json" onchange="importJson(this)"></div>
+ <div class="mut" style="text-align:center;margin:16px 0">家庭营养管理 v1 ｜ 数据存于本设备${S.settings.supaUrl?" + 云端":""}</div>`;
+ return h;
+}
+function saveProfile(idx){const pr=S.profiles[idx];const g=id=>document.getElementById(id+idx);
+ pr.name=g("pn").value.trim()||pr.name;pr.sex=g("ps").value;pr.age=+g("pa").value||pr.age;
+ pr.height=+g("ph").value||pr.height;pr.weight=+g("pw").value||pr.weight;
+ pr.activity=+g("pv").value;pr.goal=g("pg").value;pr.ov={};
+ for(const m of["p","c","f","kcal","fb"]){const v=document.getElementById(`po_${m}${idx}`).value;if(v!=="")pr.ov[m]=+v;}
+ save();toast("已保存");render();}
+function nfLoad(){const id=document.getElementById("nfbase").value;if(!id)return;const f=food(id);
+ document.getElementById("nfn").value=f.n+"(修正)";document.getElementById("nfc").value=f.cat;
+ document.getElementById("nfp").value=f.p;document.getElementById("nfcb").value=f.c;document.getElementById("nff").value=f.f;
+ document.getElementById("nffb").value=f.fb;document.getElementById("nfk").value=f.k;document.getElementById("nfr").value=f.r;}
+function addFood(){const n=document.getElementById("nfn").value.trim();if(!n)return toast("请填名称");
+ S.foods.push({id:uid(),n,cat:document.getElementById("nfc").value,
+  p:+document.getElementById("nfp").value||0,c:+document.getElementById("nfcb").value||0,
+  f:+document.getElementById("nff").value||0,fb:+document.getElementById("nffb").value||0,
+  k:+document.getElementById("nfk").value||0,r:+document.getElementById("nfr").value||1});
+ save();toast("已添加");render();}
+function delFood(id){if(S.inventory.some(it=>it.foodId===id))return toast("有库存/记录引用，不能删除");
+ if(!confirm("删除该食材？"))return;S.foods=S.foods.filter(f=>f.id!==id);save();render();}
+function exportJson(){const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:"application/json"}));
+ a.download=`营养数据备份_${today()}.json`;a.click();}
+function importJson(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();
+ rd.onload=()=>{try{const j=JSON.parse(rd.result);if(!j.profiles||!j.foods)throw 0;S=j;save();toast("导入成功");render();}
+ catch(e){toast("文件格式不正确");}};rd.readAsText(f);}
+
+/* ============ Supabase 同步 ============ */
+let pushTimer=null,SYNCOK=false;
+function syncHeaders(){return{apikey:S.settings.supaKey,Authorization:"Bearer "+S.settings.supaKey,"Content-Type":"application/json"};}
+function saveSync(){S.settings.supaUrl=document.getElementById("setsu").value.trim().replace(/\/$/,"");
+ S.settings.supaKey=document.getElementById("setsk").value.trim();
+ S.settings.household=document.getElementById("setsh").value.trim()||"home";
+ save();pullRemote(true);}
+function schedulePush(){if(!S.settings.supaUrl||!S.settings.supaKey)return;
+ clearTimeout(pushTimer);pushTimer=setTimeout(pushRemote,1500);}
+async function pushRemote(){try{
+ const r=await fetch(`${S.settings.supaUrl}/rest/v1/nut_state`,{method:"POST",
+  headers:{...syncHeaders(),Prefer:"resolution=merge-duplicates"},
+  body:JSON.stringify({id:S.settings.household,data:S,updated_at:new Date().toISOString()})});
+ setSync(r.ok);}catch(e){setSync(false);}}
+async function pullRemote(manual){if(!S.settings.supaUrl||!S.settings.supaKey)return;
+ try{const r=await fetch(`${S.settings.supaUrl}/rest/v1/nut_state?id=eq.${encodeURIComponent(S.settings.household)}&select=data`,{headers:syncHeaders()});
+  if(!r.ok)throw 0;const rows=await r.json();setSync(true);
+  if(rows.length&&rows[0].data&&rows[0].data.updatedAt>S.updatedAt){
+   const keep={supaUrl:S.settings.supaUrl,supaKey:S.settings.supaKey,household:S.settings.household};
+   S=rows[0].data;Object.assign(S.settings,keep);
+   localStorage.setItem(KEY,JSON.stringify(S));render();if(manual)toast("已从云端同步");}
+  else if(manual){toast("已连接云端");pushRemote();}
+ }catch(e){setSync(false);if(manual)toast("连接失败，请检查 URL/key/建表");}}
+function setSync(ok){SYNCOK=ok;document.getElementById("syncdot").textContent=
+ S.settings.supaUrl?(ok?"☁️ 已同步":"⚠️ 同步失败"):"本地";}
+setInterval(()=>pullRemote(false),60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)pullRemote(false);});
+
+/* ============ 初始化 ============ */
+load();render();pullRemote(false);
+</script>
+</body>
+</html>
